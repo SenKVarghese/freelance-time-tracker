@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Freelance Time Tracker</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --primary: #1e293b;
+      --primary-hover: #334155;
+      --accent: #2563eb;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1080px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.92rem; }
+    button { cursor: pointer; padding: 8px 14px; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 600; background: var(--primary); color: #fff; }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #e2e8f0; color: var(--text); }
+    button.secondary:hover { background: #cbd5e1; }
+    button.accent { background: var(--accent); }
+    button.danger { background: var(--danger); }
+    button.small { padding: 4px 8px; font-size: 0.78rem; }
+    .row-actions { display: flex; gap: 6px; }
+    .tag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip { font-size: 0.76rem; background: #e2e8f0; padding: 2px 8px; border-radius: 99px; cursor: pointer; }
+    .chip:hover { background: #cbd5e1; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 600; color: var(--muted); }
+    .total-badge { font-size: 1.15rem; font-weight: 700; color: var(--accent); }
+    .flex { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .space-between { justify-content: space-between; }
+    .hidden { display: none; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal { background: #fff; border-radius: 8px; padding: 20px; width: 100%; max-width: 440px; }
+    .msg { font-size: 0.85rem; margin-top: 8px; color: var(--danger); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Freelance Time Tracker</h1>
+    <div class="flex">
+      <button class="secondary" onclick="downloadBackup()">Backup DB</button>
+      <label class="secondary" style="margin:0; padding:8px 14px; border-radius:6px; cursor:pointer; font-size:0.9rem; color:var(--text);">
+        Restore DB
+        <input type="file" accept=".db" class="hidden" onchange="restoreBackup(event)" />
+      </label>
+    </div>
+  </header>
+
+  <!-- Projects Card -->
+  <div class="card">
+    <div class="flex space-between">
+      <div class="flex">
+        <strong>Projects:</strong>
+        <select id="defaultProjectSelect" style="width:auto;" onchange="setDefaultProject()"></select>
+        <span style="font-size:0.8rem; color:var(--muted);">(Default)</span>
+      </div>
+      <div class="flex">
+        <input type="text" id="newProjectName" placeholder="New project name" style="width:200px;" />
+        <button onclick="addProject()">Add Project</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Log / Edit Entry Card -->
+  <div class="card">
+    <h3 id="formTitle" style="margin:0 0 12px 0; font-size:1.05rem;">Log Time Entry</h3>
+    <input type="hidden" id="editEntryId" />
+    <div class="grid">
+      <div>
+        <label>Project</label>
+        <select id="entryProject"></select>
+      </div>
+      <div>
+        <label>Date</label>
+        <input type="date" id="entryDate" />
+      </div>
+      <div>
+        <label>Hours (e.g. 1.5 or 1:30)</label>
+        <input type="text" id="entryHours" placeholder="1.5 or 1:30" />
+      </div>
+      <div>
+        <label>Tags (comma-separated)</label>
+        <input type="text" id="entryTags" placeholder="dev, meeting" />
+        <div id="tagSuggestions" class="tag-chips"></div>
+      </div>
+    </div>
+    <div style="margin-top:10px;">
+      <label>Description</label>
+      <textarea id="entryDescription" rows="2" placeholder="What did you work on?"></textarea>
+    </div>
+    <div class="flex" style="margin-top:12px;">
+      <button class="accent" id="saveBtn" onclick="saveEntry()">Save Entry</button>
+      <button class="secondary hidden" id="cancelEditBtn" onclick="resetForm()">Cancel</button>
+      <span id="formError" class="msg"></span>
+    </div>
+  </div>
+
+  <!-- Filters & Export Card -->
+  <div class="card">
+    <div class="flex space-between" style="margin-bottom:12px;">
+      <div class="flex">
+        <div>
+          <label>Period</label>
+          <select id="filterPeriod" onchange="onPeriodChange()">
+            <option value="all">All Time</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly" selected>Monthly</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div id="customDates" class="flex hidden">
+          <div>
+            <label>Start Date</label>
+            <input type="date" id="filterStart" onchange="loadEntries()" />
+          </div>
+          <div>
+            <label>End Date</label>
+            <input type="date" id="filterEnd" onchange="loadEntries()" />
+          </div>
+        </div>
+        <div>
+          <label>Project</label>
+          <select id="filterProject" onchange="loadEntries()"></select>
+        </div>
+        <div>
+          <label>Tag</label>
+          <select id="filterTag" onchange="loadEntries()"></select>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:0.8rem; color:var(--muted);">Total Hours</div>
+        <div class="total-badge" id="totalHours">0.00 hrs</div>
+      </div>
+    </div>
+
+    <div class="flex" style="margin-bottom:8px;">
+      <button class="secondary" onclick="exportCsv()">Export CSV</button>
+      <button onclick="openPdfModal()">Export PDF Timesheet</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:105px;">Date</th>
+          <th style="width:140px;">Project</th>
+          <th style="width:130px;">Tags</th>
+          <th>Description</th>
+          <th style="width:75px;">Hours</th>
+          <th style="width:165px;">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="entriesBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- PDF Metadata Modal -->
+<div id="pdfModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3 style="margin-top:0;">PDF Timesheet Details</h3>
+    <div style="margin-bottom:10px;">
+      <label>Your Name / Details</label>
+      <input type="text" id="pdfFreelancer" placeholder="e.g. Alex Doe — Freelance Developer" />
+    </div>
+    <div style="margin-bottom:10px;">
+      <label>Client Name</label>
+      <input type="text" id="pdfClient" placeholder="e.g. Acme Corp" />
+    </div>
+    <div style="margin-bottom:10px;">
+      <label>Billing Period Label</label>
+      <input type="text" id="pdfPeriod" placeholder="e.g. December 2026" />
+    </div>
+    <div style="margin-bottom:14px;">
+      <label>Optional Notes</label>
+      <textarea id="pdfNotes" rows="2" placeholder="Payment terms or notes..."></textarea>
+    </div>
+    <div class="flex">
+      <button class="accent" onclick="exportPdf()">Generate PDF</button>
+      <button class="secondary" onclick="closePdfModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let allProjects = [];
+  let allTags = [];
+  let currentEntries = [];
+
+  const todayISO = () => new Date().toISOString().split("T")[0];
+
+  async function init() {
+    document.getElementById("entryDate").value = todayISO();
+    await loadProjects();
+    await loadTags();
+    await loadEntries();
+  }
+
+  async function loadProjects() {
+    const res = await fetch("/api/projects");
+    allProjects = await res.json();
+
+    const defaultSel = document.getElementById("defaultProjectSelect");
+    const entrySel = document.getElementById("entryProject");
+    const filterSel = document.getElementById("filterProject");
+
+    const prevFilter = filterSel.value;
+    defaultSel.innerHTML = "";
+    entrySel.innerHTML = "";
+    filterSel.innerHTML = `<option value="all">All Projects</option>`;
+
+    allProjects.forEach(p => {
+      const opt1 = new Option(p.name, p.id, false, p.is_default === 1);
+      const opt2 = new Option(p.name, p.id, false, p.is_default === 1);
+      const opt3 = new Option(p.name, p.id);
+      defaultSel.add(opt1);
+      entrySel.add(opt2);
+      filterSel.add(opt3);
+    });
+
+    if (prevFilter) filterSel.value = prevFilter;
+  }
+
+  async function addProject() {
+    const input = document.getElementById("newProjectName");
+    const name = input.value.trim();
+    if (!name) return;
+    const res = await fetch("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      alert(err.error || "Could not add project.");
+      return;
+    }
+    input.value = "";
+    await loadProjects();
+  }
+
+  async function setDefaultProject() {
+    const id = document.getElementById("defaultProjectSelect").value;
+    if (!id) return;
+    await fetch(`/api/projects/${id}/default`, { method: "POST" });
+    await loadProjects();
+  }
+
+  async function loadTags() {
+    const res = await fetch("/api/tags");
+    allTags = await res.json();
+
+    const filterTag = document.getElementById("filterTag");
+    const prev = filterTag.value;
+    filterTag.innerHTML = `<option value="all">All Tags</option>`;
+    const sugg = document.getElementById("tagSuggestions");
+    sugg.innerHTML = "";
+
+    allTags.forEach(t => {
+      filterTag.add(new Option(t, t));
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = `+ ${t}`;
+      chip.onclick = () => appendTag(t);
+      sugg.appendChild(chip);
+    });
+    if (prev) filterTag.value = prev;
+  }
+
+  function appendTag(tag) {
+    const input = document.getElementById("entryTags");
+    const parts = input.value.split(",").map(s => s.trim()).filter(Boolean);
+    if (!parts.some(p => p.toLowerCase() === tag.toLowerCase())) {
+      parts.push(tag);
+      input.value = parts.join(", ");
+    }
+  }
+
+  function getFilterParams() {
+    const params = new URLSearchParams();
+    params.set("period", document.getElementById("filterPeriod").value);
+    if (document.getElementById("filterPeriod").value === "custom") {
+      const s = document.getElementById("filterStart").value;
+      const e = document.getElementById("filterEnd").value;
+      if (s) params.set("start_date", s);
+      if (e) params.set("end_date", e);
+    }
+    params.set("project_id", document.getElementById("filterProject").value || "all");
+    params.set("tag", document.getElementById("filterTag").value || "all");
+    return params;
+  }
+
+  function onPeriodChange() {
+    const p = document.getElementById("filterPeriod").value;
+    document.getElementById("customDates").classList.toggle("hidden", p !== "custom");
+    loadEntries();
+  }
+
+  async function loadEntries() {
+    const params = getFilterParams();
+    const res = await fetch(`/api/entries?${params.toString()}`);
+    const data = await res.json();
+    currentEntries = data.entries;
+    document.getElementById("totalHours").textContent = `${data.total_hours.toFixed(2)} hrs`;
+
+    const tbody = document.getElementById("entriesBody");
+    tbody.innerHTML = "";
+    if (currentEntries.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted); text-align:center;">No entries found.</td></tr>`;
+      return;
+    }
+
+    currentEntries.forEach(item => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${item.entry_date}</td>
+        <td>${item.project_name}</td>
+        <td>${item.tags || "-"}</td>
+        <td>${item.description || "-"}</td>
+        <td>${item.hours.toFixed(2)}</td>
+        <td>
+          <div class="row-actions">
+            <button class="secondary small" onclick="editEntry(${item.id})">Edit</button>
+            <button class="secondary small" onclick="copyEntry(${item.id})">Copy</button>
+            <button class="danger small" onclick="deleteEntry(${item.id})">Delete</button>
+          </div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function saveEntry() {
+    const errEl = document.getElementById("formError");
+    errEl.textContent = "";
+
+    const id = document.getElementById("editEntryId").value;
+    const payload = {
+      project_id: document.getElementById("entryProject").value,
+      entry_date: document.getElementById("entryDate").value,
+      hours: document.getElementById("entryHours").value,
+      tags: document.getElementById("entryTags").value,
+      description: document.getElementById("entryDescription").value
+    };
+
+    if (!payload.project_id) {
+      errEl.textContent = "Please add a project first.";
+      return;
+    }
+
+    const url = id ? `/api/entries/${id}` : "/api/entries";
+    const method = id ? "PUT" : "POST";
+
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      errEl.textContent = err.error || "Failed to save entry.";
+      return;
+    }
+
+    resetForm();
+    await loadTags();
+    await loadEntries();
+  }
+
+  function editEntry(id) {
+    const item = currentEntries.find(e => e.id === id);
+    if (!item) return;
+    document.getElementById("formTitle").textContent = "Edit Time Entry";
+    document.getElementById("saveBtn").textContent = "Update Entry";
+    document.getElementById("cancelEditBtn").classList.remove("hidden");
+    document.getElementById("editEntryId").value = item.id;
+    document.getElementById("entryProject").value = item.project_id;
+    document.getElementById("entryDate").value = item.entry_date;
+    document.getElementById("entryHours").value = item.hours;
+    document.getElementById("entryTags").value = item.tags;
+    document.getElementById("entryDescription").value = item.description;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function copyEntry(id) {
+    const item = currentEntries.find(e => e.id === id);
+    if (!item) return;
+    resetForm();
+    document.getElementById("entryProject").value = item.project_id;
+    document.getElementById("entryDate").value = todayISO();
+    document.getElementById("entryHours").value = item.hours;
+    document.getElementById("entryTags").value = item.tags;
+    document.getElementById("entryDescription").value = item.description;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function deleteEntry(id) {
+    if (!confirm("Delete this time entry?")) return;
+    await fetch(`/api/entries/${id}`, { method: "DELETE" });
+    await loadEntries();
+  }
+
+  function resetForm() {
+    document.getElementById("formTitle").textContent = "Log Time Entry";
+    document.getElementById("saveBtn").textContent = "Save Entry";
+    document.getElementById("cancelEditBtn").classList.add("hidden");
+    document.getElementById("editEntryId").value = "";
+    document.getElementById("entryDate").value = todayISO();
+    document.getElementById("entryHours").value = "";
+    document.getElementById("entryTags").value = "";
+    document.getElementById("entryDescription").value = "";
+    document.getElementById("formError").textContent = "";
+    const def = allProjects.find(p => p.is_default === 1);
+    if (def) document.getElementById("entryProject").value = def.id;
+  }
+
+  function exportCsv() {
+    window.location.href = `/api/export/csv?${getFilterParams().toString()}`;
+  }
+
+  function openPdfModal() {
+    document.getElementById("pdfModal").classList.remove("hidden");
+  }
+  function closePdfModal() {
+    document.getElementById("pdfModal").classList.add("hidden");
+  }
+
+  function exportPdf() {
+    const params = getFilterParams();
+    params.set("freelancer", document.getElementById("pdfFreelancer").value);
+    params.set("client", document.getElementById("pdfClient").value);
+    params.set("billing_period", document.getElementById("pdfPeriod").value);
+    params.set("notes", document.getElementById("pdfNotes").value);
+    window.location.href = `/api/export/pdf?${params.toString()}`;
+    closePdfModal();
+  }
+
+  function downloadBackup() {
+    window.location.href = "/api/backup";
+  }
+
+  async function restoreBackup(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (!confirm("Restore database from this backup? A safety copy of your current data will be saved in backups/.")) return;
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch("/api/restore", { method: "POST", body: formData });
+    if (res.ok) {
+      alert("Database restored successfully.");
+      await init();
+    } else {
+      const err = await res.json();
+      alert(err.error || "Restore failed.");
+    }
+    event.target.value = "";
+  }
+
+  init();
+</script>
+</body>
+</html>

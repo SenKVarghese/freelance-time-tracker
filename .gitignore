@@ -1,0 +1,21 @@
+# Local SQLite database and automated/manual backups
+timesheet.db
+*.db
+backups/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+venv/
+.venv/
+env/
+ENV/
+
+# IDEs & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
